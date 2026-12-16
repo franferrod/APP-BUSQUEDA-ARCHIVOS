@@ -448,6 +448,47 @@ def upsert_archivo(cursor, file, origen, metadata, full_path, stats, sw_props,
     return True
 
 
+def estado_previo(conn, cursor, origen):
+    """{ruta: (mtime, tamaño, tiene_miniatura)} de lo que ya hay en el índice.
+
+    16/12/2026: el pase volvía a abrir CADA noche las ~15.500 piezas de
+    BIBLIOTECA_3D y ALSI_ESTANDAR, cambiasen o no (en 7 días cambian ~1.800),
+    y llegó a pasar de las 2 h que le da la tarea (cortado del 11 al 15/12).
+    Con esto solo se vuelve a leer lo que ha cambiado. Si la consulta falla,
+    se devuelve {} y el pase hace lo de siempre: leerlo todo."""
+    try:
+        cursor.execute('''
+            SELECT a.ruta_completa, a.ultima_modificacion, a.tamano_bytes,
+                   EXISTS (SELECT 1 FROM buscador.miniaturas m
+                           WHERE m.ruta_completa = a.ruta_completa)
+            FROM buscador.archivos a WHERE a.origen = %s''', (origen,))
+        return {r[0]: (r[1], r[2], bool(r[3])) for r in cursor.fetchall()}
+    except Exception as ex:
+        logger.warning(f"  {origen}: no se pudo leer el estado previo ({ex}) — se relee todo.")
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        return {}
+
+
+def sin_cambios(previo, file, stats):
+    """True si el archivo está en el índice tal cual y no hace falta abrirlo.
+
+    Mismo instante de modificación y mismo tamaño. Y si es de SolidWorks,
+    además tiene que tener ya su miniatura: los que se quedaron sin ella
+    (extractor que no respondió, por ejemplo) se reintentan cada noche,
+    como hasta ahora."""
+    if not previo:
+        return False
+    mtime, tam, con_mini = previo
+    if mtime is None or tam is None:
+        return False
+    if int(mtime) != int(stats.st_mtime) or int(tam) != int(stats.st_size):
+        return False
+    return con_mini or not file.lower().endswith(EXT_SOLIDWORKS)
+
+
 def indexar_completo(conn, cursor, origen, ruta_base):
     """Indexación completa del origen (V2.0.3: SEGURA ANTE INTERRUPCIONES).
 
@@ -471,6 +512,8 @@ def indexar_completo(conn, cursor, origen, ruta_base):
     tipo_map = {'BIBLIOTECA_3D': 'BIBLIOTECA', 'ALSI_ESTANDAR': 'ESTANDAR'}
     count = 0
     ilegibles = []
+    previos = estado_previo(conn, cursor, origen)   # 16/12/2026
+    sin_cambio = 0
 
     # 2026-09-18: el mismo recorrido que el resto (entra en rutas de 260+)
     for root, file, full_path in recorrer_nas(ruta_base):
@@ -483,6 +526,15 @@ def indexar_completo(conn, cursor, origen, ruta_base):
 
         try:
             stats = os.stat(ruta_larga(full_path))
+            # 16/12/2026: lo que no ha cambiado no se vuelve a abrir ni a escribir
+            if sin_cambios(previos.get(full_path), file, stats):
+                vistos.add(full_path)
+                count += 1
+                sin_cambio += 1
+                if count % 2000 == 0:
+                    conn.commit()
+                    logger.info(f"    {origen}: {count} archivos...")
+                continue
             sw_props = {}
             # V2.0.3: .slddrw incluido para la caché de miniaturas
             if file.lower().endswith(EXT_SOLIDWORKS):
@@ -527,7 +579,8 @@ def indexar_completo(conn, cursor, origen, ruta_base):
         logger.warning(f"  {origen}: fallo en la purga final: {ex}")
         conn.rollback()
 
-    logger.info(f"  {origen}: {count} archivos indexados.")
+    logger.info(f"  {origen}: {count} archivos indexados "
+                f"({count - sin_cambio} leídos de nuevo, {sin_cambio} sin cambios).")
     return count
 
 

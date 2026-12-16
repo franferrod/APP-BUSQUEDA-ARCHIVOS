@@ -593,7 +593,12 @@ def probar_pase_entero():
     poner("ALSI_ESTANDAR", r"PERFILES\P40.SLDPRT")
     ya = poner("PROYECTOS", r"CLI\26001 UNO\001 A\MECANICA\26001.P001.SLDPRT")
     vieja = poner("PROYECTOS", r"CLI\26001 UNO\001 A\MECANICA\PDF\26001.P001.PDF")
-    reciente = poner("PROYECTOS", r"CLI\26001 UNO\001 A\MECANICA\26001.P002.SLDPRT", RECIENTE)
+    # 16/12/2026: con fecha de AHORA, no de ayer. El pase se prueba adelantando
+    # el día hasta 6 días (a martes o viernes): un archivo de ayer quedaba a 7
+    # días justos, en la frontera del incremental, y la prueba fallaba o no
+    # según los segundos que tardase en llegar aquí (los miércoles).
+    reciente = poner("PROYECTOS", r"CLI\26001 UNO\001 A\MECANICA\26001.P002.SLDPRT",
+                     int(time.time()))
     honda = poner("PROYECTOS", r"CLI\26001 UNO\001 A" + "\\" + HONDA + r"\26001.P003.SLDPRT")
 
     guardado = dict(rd.RUTAS_NAS), rd.psycopg2.connect, rd.actualizar_placas_ce, \
@@ -699,6 +704,96 @@ def probar_pase_entero():
               hizo is False and cq.deshecho)
 
 
+def probar_solo_lo_que_cambia():
+    """16/12/2026: BIBLIOTECA_3D y ALSI_ESTANDAR solo releen lo que cambia.
+    Medido ese día en el NAS: de 21.682 archivos, 20.298 sin cambios."""
+    titulo("14d. INDEXACIÓN COMPLETA: solo se vuelve a abrir lo que cambia")
+    origen = "PRUEBA_SOLO_CAMBIOS"
+    base = os.path.join(TMP, "NAS CAMBIOS")
+
+    def poner(rel, contenido=b"x"):
+        p = os.path.join(base, rel)
+        os.makedirs(rd.ruta_larga(os.path.dirname(p)), exist_ok=True)
+        with open(rd.ruta_larga(p), "wb") as f:
+            f.write(contenido)
+        os.utime(rd.ruta_larga(p), (VIEJO, VIEJO))
+        return p
+
+    igual = poner(r"TORNILLERIA\M16 igual.SLDPRT")
+    sin_mini = poner(r"TORNILLERIA\M20 sin miniatura.SLDPRT")
+    otra_fecha = poner(r"PERFILES\P40 otra fecha.SLDPRT")
+    otro_tam = poner(r"PERFILES\P50 otro tamaño.SLDASM", b"mas largo")
+    nueva = poner(r"PERFILES\P60 nueva.SLDPRT")
+    step = poner(r"PERFILES\P70 igual.STEP")
+    fantasma = os.path.join(base, "PERFILES", "P80 ya no esta.SLDPRT")
+
+    previo = {igual: (VIEJO, 1, True), sin_mini: (VIEJO, 1, False),
+              otra_fecha: (VIEJO - 3600, 1, True), otro_tam: (VIEJO, 1, True),
+              step: (VIEJO, 1, False), fantasma: (VIEJO, 1, True)}
+
+    class CursorConPrevio(CursorFalso):
+        falla = False
+
+        def execute(self, sql, params=None):
+            s = " ".join(sql.split())
+            if s.startswith("SELECT a.ruta_completa, a.ultima_modificacion"):
+                self.bd.sentencias.append(s)
+                if self.falla:
+                    raise psycopg2.OperationalError("caído")
+                self._res = [(r, m, t, mini) for r, (m, t, mini) in previo.items()]
+                return
+            super().execute(sql, params)
+
+    class ConexionApunta(ConexionFalsa):
+        deshechos = 0
+
+        def rollback(self):
+            self.deshechos += 1
+
+    def pasar(falla=False):
+        bd = BDFalsa()
+        bd.rutas[origen] = set(previo)
+        cx = ConexionApunta(bd)
+        cur = CursorConPrevio(bd)
+        cur.falla = falla
+        del LLAMADAS[:]
+        del CAPTURA[:]
+        n = rd.indexar_completo(cx, cur, origen, base)
+        escritas = [s for s in bd.sentencias if s.startswith("INSERT INTO buscador.archivos")]
+        return n, bd, cx, set(LLAMADAS), len(escritas)
+
+    n, bd, cx, abiertos, escritas = pasar()
+    comprobar("cambios", "lo que no ha cambiado no se abre",
+              igual not in abiertos and step not in abiertos)
+    comprobar("cambios", "lo que ha cambiado de fecha o tamaño, sí",
+              otra_fecha in abiertos and otro_tam in abiertos)
+    comprobar("cambios", "lo nuevo, sí", nueva in abiertos)
+    comprobar("cambios", "lo que se quedó sin miniatura se reintenta", sin_mini in abiertos)
+    comprobar("cambios", "solo se abren esos 4", len(abiertos) == 4, str(len(abiertos)))
+    comprobar("cambios", "y solo se escriben esos 4 (más el STEP no)", escritas == 4, str(escritas))
+    comprobar("cambios", "lo saltado cuenta como visto: el barrido NO lo borra",
+              igual in bd.rutas[origen] and step in bd.rutas[origen])
+    comprobar("cambios", "lo que ya no está en el NAS sí se barre", fantasma not in bd.rutas[origen])
+    comprobar("cambios", "el recuento incluye los saltados", n == 6, str(n))
+    linea = [m for _n, m in CAPTURA if "archivos indexados" in m]
+    comprobar("cambios", "el registro dice cuántos se releen y cuántos no",
+              linea and "4 leídos de nuevo, 2 sin cambios" in linea[-1], linea[-1] if linea else "")
+
+    n, bd, cx, abiertos, escritas = pasar(falla=True)
+    comprobar("cambios", "si no se puede leer el estado previo, se relee todo como antes",
+              len(abiertos) == 5 and n == 6, "%d abiertos" % len(abiertos))
+    comprobar("cambios", "y se deshace la transacción fallida", cx.deshechos >= 1)
+    comprobar("cambios", "y se avisa en el registro", avisos("no se pudo leer el estado previo"))
+
+    class St:
+        st_mtime = VIEJO + 0.7       # Windows da decimales; en la BD va entero
+        st_size = 1
+    comprobar("cambios", "los decimales de la fecha no cuentan como cambio",
+              rd.sin_cambios((VIEJO, 1, True), "a.SLDPRT", St))
+    comprobar("cambios", "sin fecha guardada, se relee",
+              not rd.sin_cambios((None, 1, True), "a.SLDPRT", St))
+
+
 def _datetime_en_dia(dia):
     """Un módulo datetime cuyo now() cae en el día de la semana pedido (0 = lunes)."""
     import datetime as _dt
@@ -754,6 +849,7 @@ def main():
         probar_extractor(cn, cu)
         probar_recuperacion(cn, cu)
         probar_pase_entero()
+        probar_solo_lo_que_cambia()
     except Exception:
         import traceback
         traceback.print_exc()
