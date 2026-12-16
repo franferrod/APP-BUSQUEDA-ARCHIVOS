@@ -32,7 +32,7 @@ Dos cosas que conviene saber:
 
 También puedes buscar por **código** (`24120.P027`), por **número de placa CE** (`24-0947`) o por parte del nombre del proyecto.
 
-*   **Recientes**: arriba a la derecha están tus últimas búsquedas, para repetirlas de un clic.
+*   **Recientes**: arriba a la derecha están tus últimas búsquedas, para repetirlas de un clic. **Cada una se guarda con sus filtros** (tipos, años, origen, carpetas, clientes, proyectos, material, fabricación, placa CE y el modo de búsqueda): al pulsarla vuelve tal cual la dejaste. Las que llevan filtros tienen un icono de reguladores; pasa el ratón por encima para ver cuáles.
 *   **Guardadas**: guarda las búsquedas que repites a menudo.
 
 ## 2. Buscar conjuntos que lleven una pieza
@@ -83,6 +83,7 @@ Los chips naranjas de arriba muestran qué filtros tienes puestos; **Limpiar** l
 ## 6. El botón derecho
 
 *   **Abrir/Insertar en SolidWorks**
+*   **Abrir en revisión de diseños grandes** — solo en ensamblajes. Abre el conjunto en SolidWorks en el modo ligero de revisión: carga en segundos aunque sea una línea entera, para mirarlo, medir o seccionar. Si luego quieres editar algo, ábrelo de la forma normal. Necesita que el conjunto se haya guardado con datos de visualización (si no, la app te lo dice).
 *   **Abrir PDF** — abre directamente el PDF del plano que comparte código con la pieza.
 *   **Abrir Carpeta** · **Copiar Ruta** · **Copiar Nombre**
 *   **¿En qué ensamblajes se usa?** — todas las máquinas que llevan esa pieza.

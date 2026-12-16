@@ -7,8 +7,8 @@ El estado completo del proyecto está en `ESTADO.md`; las decisiones de fondo, e
 ## Dónde trabajar
 
 La **carpeta raíz** es la copia de trabajo buena (sincronizada con `master` el 25/08/2026) **y** la
-máquina que ejecuta los pases nocturnos (`ALSI_Reindexar_Diario` a las 15:45,
-`ALSI_Poblar_Props_Miniaturas` a las 16:30). Las dos cosas a la vez, así que:
+máquina que ejecuta los pases nocturnos (`ALSI_Reindexar_Diario` a las 15:45 —pendiente de pasarla a las 21:00, con permisos de
+administrador—, `ALSI_Poblar_Props_Miniaturas` a las 23:30 desde el 01/12/2026). Las dos cosas a la vez, así que:
 
 - **Nunca dejes la raíz en un estado intermedio.** Un `stash` sin terminar el `merge` deja los
   scripts nocturnos en la versión antigua. Si tienes que sincronizar, hazlo entero y comprueba
@@ -93,17 +93,18 @@ python pruebas_exclusiones.py     # 47 · gramática de búsqueda y exclusiones
 python pruebas_robustez.py --todo # 90 · servidor OK (51) + servidor caído (39)
 python pruebas_datos.py           # 48 · consultas reales contra el servidor
 python pruebas_v212.py            # 19 · diálogos, filtro interno, Abrir PDF
-python pruebas_preview.py         #  7 · panel de vista previa e icono genérico
+python pruebas_preview.py         # 11 · panel de vista previa e icono genérico
 python pruebas_ejecutable.py      # 32 · sobre el .exe empaquetado
-python pruebas_reindexado.py      # 81 · pase nocturno: recuperación, rutas largas, clave, peso, viernes
+python pruebas_reindexado.py      # 96 · pase nocturno: recuperación, rutas largas, clave, peso, viernes, solo lo que cambia
 python pruebas_rutas_largas.py    # 35 · los lectores con rutas de 260+ (copia local); sin BD ni NAS
 python pruebas_explorador.py      # 65 · explorador de conjuntos y demás paneles: nombres, navegación, sin congelar
 python pruebas_normalizacion.py   # 30 · que Ø, º y ª se busquen como se escriben
 python pruebas_propiedades.py     # 51 · 'Material' es 'MATERIAL'; el relleno solo rellena huecos
 python pruebas_indexador.py       # 22 · «Reindexar NAS»: lee primero, quita solo lo que no está
+python pruebas_recientes.py       # 56 · recientes con sus filtros; revisión de diseños grandes (SolidWorks falso)
 ```
 
-Total: **641**. Reglas del banco de pruebas:
+Total: **716**. Reglas del banco de pruebas:
 
 - `pruebas_ejecutable.py` **exige la app cerrada** (instancia única, candado). Pídeselo.
 - **Todas las baterías que abren la ventana salen por `arnes_pruebas.salir()` DESDE DENTRO
@@ -182,6 +183,10 @@ Total: **641**. Reglas del banco de pruebas:
 - **El pase nocturno tiene límites que no están en el código**: la tarea lo mata a las **2 h**, y
   solo corre con la sesión de `OFITEC 4` abierta. Su log es `reindexacion.log` (antes iba a
   `app.log`, porque `models.py` hace `basicConfig` al importarse).
+  Del 11 al 15/12/2026 lo cortó cada día: releía las ~21.700 piezas de las bibliotecas cada
+  noche. Desde el 16/12, BIBLIOTECA_3D y ALSI_ESTANDAR **solo releen lo que cambia** (fecha,
+  tamaño o sin miniatura; `sin_cambios`). Lo saltado **tiene que entrar en `vistos`**, o el
+  barrido lo borra.
 - **Nada borra el índice antes de haber leído el NAS entero.** El «Reindexar NAS» de la app
   borraba primero y recorría después: el 04-05/11/2026 se canceló (o no llegó al NAS) y dejó
   PROYECTOS sin nada de 2013 a 2027. Desde la v2.3.5 lee, actualiza y barre al final con las

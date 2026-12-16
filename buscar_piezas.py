@@ -2063,6 +2063,96 @@ ROL_FILA = Qt.UserRole + 1      # índice de la fila en ExploradorConjunto.filas
 ROL_ICONO = Qt.UserRole + 2     # lado de la miniatura que ya tiene puesta
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+# ABRIR EN «REVISIÓN DE DISEÑOS GRANDES» (16/12/2026)
+# ═══════════════════════════════════════════════════════════════════════════
+# os.startfile abre como lo tenga configurado SolidWorks (resuelto). Para la
+# revisión de diseños grandes hay que pedirlo por la API: GetOpenDocSpec +
+# ViewOnly = True + OpenDoc7. En SolidWorks 2019 ese modo es solo de
+# ENSAMBLAJES. Es apertura de consulta: no se guarda nada.
+SW_DOC_ENSAMBLAJE = 2           # swDocumentTypes_e.swDocASSEMBLY
+_ERRORES_APERTURA_SW = (        # swFileLoadError_e (SolidWorks 2019)
+    (2, "SolidWorks no encuentra el archivo."),
+    (524288, "El conjunto se guardó sin datos de visualización: la revisión de "
+             "diseños grandes los necesita. Ábrelo de la forma normal."),
+    (8192, "El archivo es de una versión de SolidWorks más nueva."),
+    (1024, "SolidWorks no reconoce el tipo de archivo."),
+    (65536, "Ya hay abierto en SolidWorks otro archivo con el mismo nombre."),
+    (8388608, "SolidWorks está ocupado. Prueba otra vez en unos segundos."),
+    (262144, "SolidWorks se ha quedado sin recursos (memoria)."),
+    (2097152, "El archivo necesita reparación."),
+    (4194304, "El archivo necesita reparación."),
+)
+
+
+def _sw_por_com():
+    import win32com.client.dynamic
+    return win32com.client.dynamic.Dispatch("SldWorks.Application")
+
+
+def abrir_en_revision_grandes(ruta, conectar=_sw_por_com):
+    """Abre `ruta` (.sldasm) en SolidWorks en revisión de diseños grandes.
+
+    Devuelve (ok, mensaje). `conectar` devuelve el objeto SldWorks (en las
+    pruebas, uno falso). Se llama desde un hilo con COM inicializado."""
+    if os.path.splitext(ruta)[1].lower() != '.sldasm':
+        return False, "La revisión de diseños grandes es solo para ensamblajes."
+    try:
+        sw = conectar()
+    except Exception as e:
+        return False, f"No se ha podido conectar con SolidWorks ({e})."
+    try:
+        sw.Visible = True
+        spec = sw.GetOpenDocSpec(ruta)
+        spec.DocumentType = SW_DOC_ENSAMBLAJE
+        spec.ViewOnly = True            # = Revisión de diseños grandes
+        spec.ReadOnly = False
+        doc = sw.OpenDoc7(spec)
+        if doc is None:
+            err = int(getattr(spec, 'Error', 0) or 0)
+            for bit, texto in _ERRORES_APERTURA_SW:
+                if err & bit:
+                    return False, texto
+            return False, f"SolidWorks no lo ha abierto (código {err})."
+        try:
+            en_revision = bool(doc.IsOpenedViewOnly())
+        except Exception:
+            en_revision = True
+        if not en_revision:
+            return True, ("Ya estaba abierto en SolidWorks de la forma normal: "
+                          "se ha traído al frente tal cual.")
+        return True, ""
+    except Exception as e:
+        return False, f"SolidWorks ha dado un error al abrirlo ({e})."
+
+
+class AbrirRevisionWorker(QThread):
+    """La llamada a SolidWorks puede tardar (arrancarlo, cargar el conjunto):
+    va en su hilo para no congelar la ventana."""
+    hecho = pyqtSignal(str, bool, str)          # ruta, ok, mensaje
+
+    def __init__(self, ruta, parent=None, conectar=_sw_por_com):
+        super().__init__(parent)
+        self.ruta = ruta
+        self.conectar = conectar
+
+    def run(self):
+        try:
+            pythoncom.CoInitialize()
+        except Exception:
+            pass
+        try:
+            ok, msg = abrir_en_revision_grandes(self.ruta, self.conectar)
+        except Exception as e:
+            ok, msg = False, str(e)
+        finally:
+            try:
+                pythoncom.CoUninitialize()
+            except Exception:
+                pass
+        self.hecho.emit(self.ruta, ok, msg)
+
+
 class TareaBD(QThread):
     """Una consulta a la base en segundo plano. Lleva su número de generación
     para que el que la recibe tire las respuestas que ya no vienen a cuento
@@ -5476,12 +5566,95 @@ class BuscadorPiezas(QMainWindow):
         except Exception as e:
             logger.debug(f"Error limpiando filtros: {e}")
 
-    def _push_reciente(self, termino):
+    # ── Búsquedas recientes CON SUS FILTROS (16/12/2026) ──────────────────
+    # Hasta la 2.3.7 solo se guardaba el texto: al volver a una reciente salía
+    # con los filtros que hubiera puestos en ese momento, y «CURVA; A600» con
+    # Tipos: ENSAMBLAJES daba otra cosa. Ahora cada reciente guarda la foto de
+    # todos los filtros con los que se lanzó, y al pulsarla se reponen.
+    # Las de versiones anteriores (solo texto) siguen funcionando como antes.
+    _LISTAS_FILTRO = (('origenes', 'list_companeros'), ('años', 'list_años'),
+                      ('carpetas', 'list_carpetas'), ('materiales', 'list_materiales'),
+                      ('tratamientos', 'list_tratamientos'), ('cierres', 'list_cierres'),
+                      ('espesores', 'list_espesores'))
+    _CHECKS_FILTRO = ('chk_laser', 'chk_torno', 'chk_fresa', 'chk_soldadura',
+                      'chk_pintura', 'chk_montaje', 'chk_filo_guiado', 'chk_onda',
+                      'chk_cangilon', 'chk_runer')
+
+    def _capturar_filtros(self):
+        """La foto de todos los filtros que lleva puestos la búsqueda."""
+        f = {k: self.get_selected_items(getattr(self, lw)) for k, lw in self._LISTAS_FILTRO}
+        f['clientes'] = self.get_selected_items(self.list_clientes)
+        f['proyectos'] = [t.split(' - ')[0] for t in self.get_selected_items(self.list_proyectos)]
+        f['tipos'] = self.get_selected_tipos()
+        f['checks'] = [c for c in self._CHECKS_FILTRO if getattr(self, c).isChecked()]
+        f['placa_ce'] = self.btn_placa_ce.isChecked()
+        f['modo'] = getattr(self, 'modo_busqueda', 'nombre')
+        f['profundo'] = self.btn_profundo.isChecked()
+        return f
+
+    @staticmethod
+    def _claves_lista(lw):
+        out = []
+        for i in range(lw.count()):
+            it = lw.item(i)
+            d = it.data(Qt.UserRole)
+            out.append(d if d is not None else it.text())
+        return out
+
+    def _resumen_filtros(self, f):
+        """Qué filtros se apartan de lo normal, en palabras (para el chip)."""
+        if not f:
+            return []
+        lineas = []
+
+        def parte(nombre, sel, todos):
+            if todos is not None and set(sel) == set(todos):
+                return
+            if not sel:
+                lineas.append(f"{nombre}: ninguno")
+            elif len(sel) <= 4:
+                lineas.append(f"{nombre}: " + ", ".join(etiqueta_origen(str(s)) for s in sel))
+            else:
+                total = f" de {len(todos)}" if todos is not None else ""
+                lineas.append(f"{nombre}: {len(sel)}{total}")
+        if f.get('modo') == 'contiene':
+            lineas.append("Modo: conjuntos que lo llevan")
+        parte("Tipos", f.get('tipos', []), list(self.tipos_actions))
+        parte("Origen", f.get('origenes', []), self._claves_lista(self.list_companeros))
+        parte("Años", f.get('años', []), self._claves_lista(self.list_años))
+        parte("Carpetas", f.get('carpetas', []), self._claves_lista(self.list_carpetas))
+        for nombre, k in (("Clientes", 'clientes'), ("Proyectos", 'proyectos'),
+                          ("Material", 'materiales'), ("Tratamiento", 'tratamientos'),
+                          ("Cierre", 'cierres'), ("Espesor", 'espesores')):
+            if f.get(k):
+                parte(nombre, f[k], None)
+        if f.get('checks'):
+            lineas.append("Fabricación: " + ", ".join(
+                getattr(self, c).text() for c in f['checks'] if hasattr(self, c)))
+        if f.get('placa_ce'):
+            lineas.append("Solo con placa CE")
+        if f.get('profundo') and f.get('modo') == 'contiene':
+            lineas.append("Dentro de subconjuntos")
+        return lineas
+
+    def _leer_recientes(self):
+        """[{'termino', 'filtros'}]; las antiguas (solo texto) con filtros None."""
         try:
-            rec = json.loads(str(self.qsettings.value("busquedas_recientes", "[]")))
-            if termino in rec:
-                rec.remove(termino)
-            rec.insert(0, termino)
+            crudo = json.loads(str(self.qsettings.value("busquedas_recientes", "[]")))
+        except Exception:
+            return []
+        out = []
+        for r in crudo if isinstance(crudo, list) else []:
+            if isinstance(r, str):
+                out.append({'termino': r, 'filtros': None})
+            elif isinstance(r, dict) and r.get('termino'):
+                out.append({'termino': r['termino'], 'filtros': r.get('filtros')})
+        return out
+
+    def _push_reciente(self, termino, filtros=None):
+        try:
+            rec = [r for r in self._leer_recientes() if r['termino'] != termino]
+            rec.insert(0, {'termino': termino, 'filtros': filtros})
             self.qsettings.setValue("busquedas_recientes", json.dumps(rec[:3]))
             self._refrescar_recientes()
         except Exception as e:
@@ -5490,16 +5663,103 @@ class BuscadorPiezas(QMainWindow):
     def _refrescar_recientes(self):
         try:
             self._vaciar_layout(self.recientes_lay)
-            rec = json.loads(str(self.qsettings.value("busquedas_recientes", "[]")))
-            for term in rec[:3]:
+            for r in self._leer_recientes()[:3]:
+                term = r['termino']
+                resumen = self._resumen_filtros(r['filtros'])
                 chip = QPushButton(term if len(term) <= 18 else term[:16] + "…")
                 chip.setObjectName("Chip")
-                chip.setToolTip(term)
+                if resumen:
+                    chip.setIcon(svg_icon("propiedades-sliders", size=12))
+                chip.setToolTip(term + ("\n\n" + "\n".join(resumen) if resumen else "")
+                                + ("\n\nSe repone con sus filtros." if r['filtros'] else ""))
                 chip.setCursor(Qt.PointingHandCursor)
-                chip.clicked.connect(lambda _, t=term: self._aplicar_busqueda(t))
+                chip.clicked.connect(lambda _=False, e=r: self._aplicar_reciente(e))
                 self.recientes_lay.addWidget(chip)
         except Exception as e:
             logger.debug(f"Error refrescando recientes: {e}")
+
+    def _aplicar_reciente(self, entrada):
+        """Repone el texto Y los filtros de una reciente y la lanza."""
+        filtros = entrada.get('filtros')
+        if not filtros:
+            self._aplicar_busqueda(entrada['termino'])     # reciente antigua
+            return
+        try:
+            self._restaurar_filtros(filtros, entrada['termino'])
+        except Exception as e:
+            logger.error(f"No se pudieron reponer los filtros de la reciente: {e}")
+            self._aplicar_busqueda(entrada['termino'])
+
+    def _marcar_lista(self, lw, valores, por_codigo=False):
+        valores = {str(v) for v in valores}
+        lw.blockSignals(True)
+        try:
+            for i in range(lw.count()):
+                it = lw.item(i)
+                d = it.data(Qt.UserRole)
+                clave = str(d if d is not None else it.text())
+                if por_codigo:
+                    clave = clave.split(' - ')[0]
+                it.setCheckState(Qt.Checked if clave in valores else Qt.Unchecked)
+        finally:
+            lw.blockSignals(False)
+
+    def _restaurar_filtros(self, f, termino):
+        """Pone los filtros de la foto `f` y lanza la búsqueda `termino`.
+
+        Clientes y Proyectos dependen de la cascada (se repueblan según origen
+        y años): se dejan PENDIENTES y la cascada los marca en cuanto llegan
+        sus listas; la búsqueda sale después, ya con ellos."""
+        self.bloqueo_filtros = True
+        try:
+            self.timer_filtros.stop()
+            for k, lw in self._LISTAS_FILTRO:
+                if k in f:
+                    self._marcar_lista(getattr(self, lw), f[k])
+            for texto, chip in self.chips_años.items():
+                it = next((self.list_años.item(i) for i in range(self.list_años.count())
+                           if self.list_años.item(i).text() == texto), None)
+                if it is not None:
+                    chip.blockSignals(True)
+                    chip.setChecked(it.checkState() == Qt.Checked)
+                    chip.blockSignals(False)
+            if 'tipos' in f:
+                for tipo, a in self.tipos_actions.items():
+                    a.blockSignals(True)
+                    a.setChecked(tipo in f['tipos'])
+                    a.blockSignals(False)
+                self.actualizar_texto_tipos()
+            marcados = set(f.get('checks', []))
+            for c in self._CHECKS_FILTRO:
+                w = getattr(self, c)
+                w.blockSignals(True)
+                w.setChecked(c in marcados)
+                w.blockSignals(False)
+            self.btn_placa_ce.blockSignals(True)
+            self.btn_placa_ce.setChecked(bool(f.get('placa_ce')))
+            self.btn_placa_ce.blockSignals(False)
+            if bool(f.get('profundo')) != self.btn_profundo.isChecked():
+                self.btn_profundo.blockSignals(True)
+                self.btn_profundo.setChecked(bool(f.get('profundo')))
+                self.btn_profundo.blockSignals(False)
+                self._pintar_estilo_refinar()
+                self.qsettings.setValue("busqueda_profunda", 1 if f.get('profundo') else 0)
+            # El modo se cambia con el cuadro vacío para que no lance una
+            # búsqueda con el texto anterior.
+            self.input_buscar.setText("")
+            if f.get('modo', 'nombre') != getattr(self, 'modo_busqueda', 'nombre'):
+                self._set_modo_busqueda(f.get('modo', 'nombre'))
+            self.input_buscar.setText(termino)
+            # Lo que ya esté en la lista se marca ya; el resto, al repoblar.
+            self._marcar_lista(self.list_clientes, f.get('clientes', []))
+            self._marcar_lista(self.list_proyectos, f.get('proyectos', []), por_codigo=True)
+            self._marcas_pendientes = {'clientes': set(f.get('clientes', [])),
+                                       'proyectos': {str(p) for p in f.get('proyectos', [])}}
+        finally:
+            self.bloqueo_filtros = False
+        self._actualizar_chips_contexto()
+        # Repoblar Clientes/Proyectos -> cascada de propiedades -> búsqueda
+        self.refrescar_filtros_jerarquicos(disparar_busqueda=True)
 
     def _aplicar_busqueda(self, termino):
         self.input_buscar.setText(termino)
@@ -5853,6 +6113,14 @@ class BuscadorPiezas(QMainWindow):
             pass
         self._detener_props_workers()
         self._detener_filtros_workers()
+        # 16/12: la apertura en SolidWorks no se puede cortar; se le da un
+        # margen para que no se destruya el hilo con la llamada en marcha.
+        for w in list(getattr(self, '_workers_revision', [])):
+            try:
+                if w.isRunning():
+                    w.wait(3000)
+            except Exception:
+                pass
 
     def _detener_props_workers(self):
         """Espera a los workers de la cascada antes de que Qt se desmonte."""
@@ -5929,6 +6197,11 @@ class BuscadorPiezas(QMainWindow):
             comp_sel = self.get_selected_items(self.list_companeros)
             años_sel = self.get_selected_items(self.list_años)
             clientes_sel = self.get_selected_items(self.list_clientes)
+            # 16/12: clientes que una búsqueda reciente quiere marcados y que
+            # aún no están en la lista: cuentan ya para acotar los proyectos.
+            pend = getattr(self, '_marcas_pendientes', None)
+            if pend and pend.get('clientes'):
+                clientes_sel = sorted(set(clientes_sel) | pend['clientes'])
 
             self._gen_filtros = getattr(self, '_gen_filtros', 0) + 1
             if not hasattr(self, '_filtros_buscan'):
@@ -5995,6 +6268,13 @@ class BuscadorPiezas(QMainWindow):
                 clientes_sel = set(self.get_selected_items(self.list_clientes))
                 proyectos_sel = {t.split(' - ')[0]
                                  for t in self.get_selected_items(self.list_proyectos)}
+                # 16/12: las marcas de una búsqueda reciente que se está
+                # reponiendo (se gastan aquí, una sola vez)
+                pend = getattr(self, '_marcas_pendientes', None)
+                if pend:
+                    clientes_sel |= pend.get('clientes', set())
+                    proyectos_sel |= pend.get('proyectos', set())
+                    self._marcas_pendientes = None
 
                 self.list_clientes.clear()
                 for cli in clientes:
@@ -6150,7 +6430,9 @@ class BuscadorPiezas(QMainWindow):
             gen = self._gen_busqueda
             if not hasattr(self, '_busquedas_ctx'):
                 self._busquedas_ctx = {}
-            self._busquedas_ctx[gen] = {'termino': termino, 'auto': auto, 't0': time.time()}
+            self._busquedas_ctx[gen] = {'termino': termino, 'auto': auto, 't0': time.time(),
+                                        # 16/12: la foto de filtros va con la reciente
+                                        'filtros': self._capturar_filtros()}
 
             args = (termino, comp_sel, años_sel, extensiones, carpetas_sel,
                     clientes_sel, proyectos_sel, None, props_fabricacion,
@@ -6444,7 +6726,7 @@ class BuscadorPiezas(QMainWindow):
                 else:
                     self.lbl_status.setText(f"No se encontraron resultados para '{termino}'")
             if not auto and termino and resultados:
-                self._push_reciente(termino)
+                self._push_reciente(termino, ctx.get('filtros'))
 
         self._actualizar_chips_contexto()
         self._actualizar_barra_refinar()
@@ -7696,6 +7978,11 @@ class BuscadorPiezas(QMainWindow):
                 menu.addAction(svg_icon("arrastrar-solidworks"), "Abrir/Insertar en SolidWorks").triggered.connect(
                     lambda checked=False, r=ruta: os.startfile(r)
                 )
+                # 16/12/2026: los conjuntos, también en revisión de diseños grandes
+                if ext_sel == '.sldasm':
+                    menu.addAction(svg_icon("ensamblaje-cubo"),
+                                   "Abrir en revisión de diseños grandes").triggered.connect(
+                        lambda checked=False, r=ruta_canonica: self.abrir_revision_grandes(r))
                 # V2.1.2: abrir directamente el PDF del plano
                 menu.addAction(svg_icon("carpeta"), "Abrir PDF").triggered.connect(
                     lambda checked=False, r=ruta_canonica: self.abrir_pdf_de(r)
@@ -7771,6 +8058,31 @@ class BuscadorPiezas(QMainWindow):
                 self, "Algunos archivos no se han abierto",
                 "No se ha podido abrir:\n\n" + "\n".join(faltan[:8]))
 
+    def abrir_revision_grandes(self, ruta_canonica):
+        """Menú «Abrir en revisión de diseños grandes» (16/12/2026)."""
+        ra = ruta_accesible(ruta_canonica)
+        if not ra or not os.path.exists(ra):
+            QMessageBox.warning(self, "No se encuentra el archivo",
+                                "No se ha podido acceder a:\n\n" + os.path.basename(ruta_canonica))
+            return
+        if not hasattr(self, '_workers_revision'):
+            self._workers_revision = []
+        w = AbrirRevisionWorker(ra, self)
+        w.hecho.connect(self._revision_abierta)
+        w.finished.connect(lambda w=w: self._workers_revision.remove(w)
+                           if w in self._workers_revision else None)
+        self._workers_revision.append(w)
+        w.start()
+        self.toast.show_message("Abriendo en SolidWorks\n(revisión de diseños grandes)…")
+
+    def _revision_abierta(self, ruta, ok, mensaje):
+        if ok:
+            self.toast.show_message(mensaje or "✅ Abierto en revisión de diseños grandes")
+        else:
+            logger.warning(f"Revisión de diseños grandes de {ruta}: {mensaje}")
+            QMessageBox.warning(self, "No se ha abierto en revisión de diseños grandes",
+                                f"{os.path.basename(ruta)}\n\n{mensaje}")
+
     def _menu_archivos(self, widget, rutas, pos_global, navegar=None):
         """Menú contextual de los diálogos de resultados (V2.0.6).
 
@@ -7790,6 +8102,10 @@ class BuscadorPiezas(QMainWindow):
             svg_icon("arrastrar-solidworks"),
             "Abrir/Insertar en SolidWorks" + (f" ({len(rutas)})" if varias else ""))
         act_sw.triggered.connect(lambda _=False, rr=list(rutas): self._abrir_en_solidworks(rr))
+        if ext == '.sldasm' and not varias:
+            menu.addAction(svg_icon("ensamblaje-cubo"),
+                           "Abrir en revisión de diseños grandes").triggered.connect(
+                lambda _=False, r=principal: self.abrir_revision_grandes(r))
 
         # V2.1.2: abrir el PDF del plano sin tener que buscarlo aparte
         act_pdf = menu.addAction(svg_icon("carpeta"), "Abrir PDF")
