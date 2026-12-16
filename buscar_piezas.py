@@ -5440,7 +5440,7 @@ class BuscadorPiezas(QMainWindow):
         """Estado del índice en el footer, con color según antigüedad (V2.0.0):
         verde ≤30 h, ámbar 30 h–4 días, rojo >4 días. Clic → diálogo Reindexar.
         Pensado para que a simple vista se detecte si la reindexación automática
-        (tarea programada L-V 15:45 en OFITEC-4) ha dejado de correr."""
+        (tarea programada a diario a las 21:00 en OFITEC-4) ha dejado de correr."""
         try:
             ts = self.db.obtener_ultima_indexacion()
             if not ts:
@@ -5466,7 +5466,7 @@ class BuscadorPiezas(QMainWindow):
             fecha = _dt.datetime.fromtimestamp(ts).strftime("%d/%m/%Y %H:%M")
             self.lbl_estado_indice.setToolTip(
                 f"Última indexación del NAS: {fecha}\n"
-                f"Reindexación automática programada L-V a las 15:45 (equipo OFITEC-4).\n"
+                f"Reindexación automática cada día a las 21:00 (equipo OFITEC-4).\n"
                 f"Haz clic para reindexar ahora.")
         except Exception as e:
             logger.debug(f"Error estado índice: {e}")

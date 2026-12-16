@@ -58,8 +58,8 @@ Lo que la app hace hoy, en corto:
 | `\\192.168.1.10\Oficina Tecnica\ALSI DOCUMENTOS OT\APP BÚSQUEDA ARCHIVOS` | Despliegue para los compañeros | `version.txt` = **v2.3.7** (19/11) |
 | GitHub `franferrod/APP-BUSQUEDA-ARCHIVOS` | `master` + ramas + **31 etiquetas** (v1.0.0 → v2.3.7) | Al día |
 
-**Tareas programadas en OFITEC-4**: `ALSI_Reindexar_Diario` (15:45) y
-`ALSI_Poblar_Props_Miniaturas` (16:30), con la ruta corta 8.3 `BSQUED~1` porque el Programador de
+**Tareas programadas en OFITEC-4**: `ALSI_Reindexar_Diario` (diaria, 21:00, límite 4 h desde el 16/12/2026) y
+`ALSI_Poblar_Props_Miniaturas` (diaria, 23:30 desde el 01/12/2026), con la ruta corta 8.3 `BSQUED~1` porque el Programador de
 tareas de Windows falla con la `Ú` (error `0x8007010B`).
 
 Tres cosas de esas tareas que no se ven desde el código (medidas el 18/09):

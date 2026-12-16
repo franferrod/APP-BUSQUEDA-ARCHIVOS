@@ -7,8 +7,9 @@ El estado completo del proyecto está en `ESTADO.md`; las decisiones de fondo, e
 ## Dónde trabajar
 
 La **carpeta raíz** es la copia de trabajo buena (sincronizada con `master` el 25/08/2026) **y** la
-máquina que ejecuta los pases nocturnos (`ALSI_Reindexar_Diario` a las 15:45 —pendiente de pasarla a las 21:00, con permisos de
-administrador—, `ALSI_Poblar_Props_Miniaturas` a las 23:30 desde el 01/12/2026). Las dos cosas a la vez, así que:
+máquina que ejecuta los pases nocturnos (`ALSI_Reindexar_Diario` a las 21:00 con 4 h de límite desde el 16/12/2026,
+`ALSI_Poblar_Props_Miniaturas` a las 23:30 desde el 01/12/2026; las dos, diarias. Cambiar la
+primera pide administrador, porque corre con privilegios elevados). Las dos cosas a la vez, así que:
 
 - **Nunca dejes la raíz en un estado intermedio.** Un `stash` sin terminar el `merge` deja los
   scripts nocturnos en la versión antigua. Si tienes que sincronizar, hazlo entero y comprueba
@@ -180,7 +181,7 @@ Total: **716**. Reglas del banco de pruebas:
   largas se quedaron sin miniatura, material ni peso hasta el 18/11.
 - **La limpieza satélite de los viernes va DESPUÉS de la recuperación** y se aplaza si queda algo
   por recuperar. El 06/11 corrió antes, con 315.000 archivos fuera, y se llevó 293.478 miniaturas.
-- **El pase nocturno tiene límites que no están en el código**: la tarea lo mata a las **2 h**, y
+- **El pase nocturno tiene límites que no están en el código**: la tarea lo mata a las **4 h** (2 h hasta el 16/12/2026), y
   solo corre con la sesión de `OFITEC 4` abierta. Su log es `reindexacion.log` (antes iba a
   `app.log`, porque `models.py` hace `basicConfig` al importarse).
   Del 11 al 15/12/2026 lo cortó cada día: releía las ~21.700 piezas de las bibliotecas cada
