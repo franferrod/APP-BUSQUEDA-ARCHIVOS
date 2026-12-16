@@ -369,7 +369,7 @@ def etiqueta_origen(texto):
     return ETIQUETAS_ORIGEN.get(texto, texto)
 
 # Versión de la app (fuente única: "Acerca de" y comprobación de updates)
-APP_VERSION = "2.3.7"
+APP_VERSION = "2.3.8"
 
 # Carpeta de despliegue de la app en el NAS (para auto-actualización / check_for_updates).
 # NAS nuevo (2026): migrado desde \\192.168.1.229\Volume_1\ALSI INTERCAMBIO\...
@@ -2114,8 +2114,14 @@ def abrir_en_revision_grandes(ruta, conectar=_sw_por_com):
                 if err & bit:
                     return False, texto
             return False, f"SolidWorks no lo ha abierto (código {err})."
+        # Con COM dinámico (sin biblioteca de tipos), SolidWorks expone los
+        # métodos sin argumentos como PROPIEDADES: IsOpenedViewOnly ya es el
+        # bool. Con los paréntesis daba "'bool' object is not callable" y el
+        # aviso de "ya estaba abierto" no salía nunca (medido el 16/12/2026
+        # con SolidWorks 2019 SP5). Se aceptan las dos formas.
         try:
-            en_revision = bool(doc.IsOpenedViewOnly())
+            v = doc.IsOpenedViewOnly
+            en_revision = bool(v() if callable(v) else v)
         except Exception:
             en_revision = True
         if not en_revision:

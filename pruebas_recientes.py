@@ -128,10 +128,18 @@ class DocFalso:
         return self.en_revision
 
 
+class DocComoCOM:
+    """Como lo da SolidWorks de verdad por COM dinámico (medido el 16/12/2026):
+    los métodos sin argumentos llegan como PROPIEDADES ya evaluadas."""
+    def __init__(self, en_revision=True):
+        self.IsOpenedViewOnly = en_revision
+
+
 class SwFalso:
     """Lo mínimo de SldWorks.Application que usa la app."""
-    def __init__(self, doc=True, error=0, en_revision=True):
+    def __init__(self, doc=True, error=0, en_revision=True, como_com=False):
         self.Visible = False
+        self._como_com = como_com
         self.specs = []
         self.abiertos = []
         self._doc, self._error, self._en_rev = doc, error, en_revision
@@ -146,7 +154,7 @@ class SwFalso:
         if not self._doc:
             spec.Error = self._error
             return None
-        return DocFalso(self._en_rev)
+        return (DocComoCOM if self._como_com else DocFalso)(self._en_rev)
 
 
 def probar_revision_funcion(mod):
@@ -182,6 +190,11 @@ def probar_revision_funcion(mod):
 
     ok, msg = f(ruta, lambda: SwFalso(en_revision=False))
     comprobar("si ya estaba abierto normal, lo dice", ok and "Ya estaba abierto" in msg, msg)
+    ok, msg = f(ruta, lambda: SwFalso(en_revision=False, como_com=True))
+    comprobar("también como lo da SolidWorks por COM (propiedad, no método)",
+              ok and "Ya estaba abierto" in msg, msg)
+    ok, msg = f(ruta, lambda: SwFalso(en_revision=True, como_com=True))
+    comprobar("y abierto en revisión por COM: sin aviso", ok and msg == "", msg)
 
 
 def probar_revision_hilo_y_menus(win, mod):

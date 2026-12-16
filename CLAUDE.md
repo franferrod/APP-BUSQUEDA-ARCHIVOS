@@ -102,10 +102,10 @@ python pruebas_explorador.py      # 65 · explorador de conjuntos y demás panel
 python pruebas_normalizacion.py   # 30 · que Ø, º y ª se busquen como se escriben
 python pruebas_propiedades.py     # 51 · 'Material' es 'MATERIAL'; el relleno solo rellena huecos
 python pruebas_indexador.py       # 22 · «Reindexar NAS»: lee primero, quita solo lo que no está
-python pruebas_recientes.py       # 56 · recientes con sus filtros; revisión de diseños grandes (SolidWorks falso)
+python pruebas_recientes.py       # 58 · recientes con sus filtros; revisión de diseños grandes (SolidWorks falso)
 ```
 
-Total: **716**. Reglas del banco de pruebas:
+Total: **718**. Reglas del banco de pruebas:
 
 - `pruebas_ejecutable.py` **exige la app cerrada** (instancia única, candado). Pídeselo.
 - **Todas las baterías que abren la ventana salen por `arnes_pruebas.salir()` DESDE DENTRO

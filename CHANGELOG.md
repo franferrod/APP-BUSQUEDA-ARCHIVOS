@@ -1,12 +1,13 @@
 # Changelog - Buscador de Piezas ALSI
 
-## [Próxima versión] - sin publicar
+## [2.3.8] - 2026-12-16 (Recientes con sus filtros y revisión de diseños grandes)
 
 - **Las búsquedas recientes recuerdan sus filtros.** Hasta ahora, «Recientes» solo guardaba el texto: si buscaste `CURVA; A600` con «solo ensamblajes», dos años y un cliente, al pulsarla volvía el texto pero con los filtros que tuvieras puestos en ese momento, y salía otra cosa. Ahora cada reciente se guarda con tipos, años, origen, carpetas, clientes, proyectos, material, tratamiento, cierre, espesor, fabricación, placa CE, «dentro de subconjuntos» y el modo de búsqueda, y al pulsarla vuelve todo tal cual. Pasando el ratón por encima se ve qué filtros lleva. Las recientes que ya tenías (solo texto) siguen funcionando como antes.
 - **Botón derecho › «Abrir en revisión de diseños grandes»** en los ensamblajes (rejilla, explorador de conjuntos y demás paneles). Abre el conjunto en SolidWorks en modo de revisión: carga en segundos aunque sea una línea entera. Si no se puede (el conjunto no tiene datos de visualización, SolidWorks no está, ya estaba abierto de la forma normal...), la app lo explica. En SolidWorks 2019 este modo es solo para ensamblajes, por eso no sale en piezas ni planos.
 - **Pase nocturno: BIBLIOTECA_3D y ALSI_ESTANDAR solo releen lo que ha cambiado.** Antes abría cada noche las ~21.700 piezas y conjuntos de las dos bibliotecas, cambiasen o no, y el pase pasó de 55 min (10/11) a más de 2 h: la tarea lo cortaba y del 11 al 15/12 el índice no se actualizó. Medido el 16/12 en el NAS: de 21.682 archivos, 20.298 están igual que en el índice; se releen los 1.384 restantes (los que cambian, los nuevos y los que aún no tienen miniatura, que se reintentan cada noche como hasta ahora). El barrido de lo borrado sigue igual.
 - **El reindexado automático pasa a las 21:00, todos los días**, con 4 h de margen (antes, 15:45 y 2 h). Ya no molesta a quien se queda por la tarde. El aviso del índice, abajo a la derecha, lo dice así.
-- **56 comprobaciones nuevas** en `pruebas_recientes.py` y **15** en `pruebas_reindexado.py` (96). Sin guardar los filtros suspenden 6; sin pedir el modo de revisión, 1. Corregida además una prueba del pase que fallaba algunos miércoles por un archivo de prueba fechado a 7 días justos.
+- **Probado con SolidWorks 2019 de verdad** (en un SolidWorks aparte, sin tocar los abiertos): el `26094.E000 VOLCADOR PALOTS CONTINUO` (42 MB, desde el NAS) se abre en revisión de diseños grandes en 20-50 s; pedirlo dos veces no lo abre dos veces; un conjunto ya abierto de la forma normal da su aviso. Esa prueba sacó un fallo que el simulado no veía (el aviso de «ya estaba abierto» no salía nunca), corregido antes de publicar.
+- **58 comprobaciones nuevas** en `pruebas_recientes.py` y **15** en `pruebas_reindexado.py` (96). Sin guardar los filtros suspenden 6; sin pedir el modo de revisión, 1. Corregida además una prueba del pase que fallaba algunos miércoles por un archivo de prueba fechado a 7 días justos.
 
 ## [2.3.7] - 2026-11-19 (Nombres como están escritos en todos los paneles)
 
