@@ -1,5 +1,11 @@
 # Changelog - Buscador de Piezas ALSI
 
+## [Pase nocturno] - 2026-12-17 (no cambia la app; activo desde esta noche)
+
+- **PROYECTOS tampoco relee lo que ya está al día.** Del 11 al 13/12 algo cambió la fecha de unos 19.000 archivos de proyectos antiguos (de 2010 a 2024, también PDF y DWG, muchos de madrugada), y el pase los releía todos cada noche: 2 h 08 min el 16/12. Ahora, de lo modificado en los últimos 7 días, solo abre lo que no está en el índice con la misma fecha y tamaño, o le falta la miniatura. Medido el 17/12: de 19.128 archivos en la ventana, se saltan unos 18.500.
+- **La recuperación de lo que falta en el índice tiene 200 minutos** (antes 100), porque la tarea tiene ya 4 h. El 16/12 se quedaron 257 archivos sin recuperar por falta de tiempo.
+- **7 comprobaciones nuevas** en `pruebas_reindexado.py` (103). Sin el salto suspenden 4.
+
 ## [2.3.8] - 2026-12-16 (Recientes con sus filtros y revisión de diseños grandes)
 
 - **Las búsquedas recientes recuerdan sus filtros.** Hasta ahora, «Recientes» solo guardaba el texto: si buscaste `CURVA; A600` con «solo ensamblajes», dos años y un cliente, al pulsarla volvía el texto pero con los filtros que tuvieras puestos en ese momento, y salía otra cosa. Ahora cada reciente se guarda con tipos, años, origen, carpetas, clientes, proyectos, material, tratamiento, cierre, espesor, fabricación, placa CE, «dentro de subconjuntos» y el modo de búsqueda, y al pulsarla vuelve todo tal cual. Pasando el ratón por encima se ve qué filtros lleva. Las recientes que ya tenías (solo texto) siguen funcionando como antes.

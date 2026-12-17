@@ -96,7 +96,7 @@ python pruebas_datos.py           # 48 · consultas reales contra el servidor
 python pruebas_v212.py            # 19 · diálogos, filtro interno, Abrir PDF
 python pruebas_preview.py         # 11 · panel de vista previa e icono genérico
 python pruebas_ejecutable.py      # 32 · sobre el .exe empaquetado
-python pruebas_reindexado.py      # 96 · pase nocturno: recuperación, rutas largas, clave, peso, viernes, solo lo que cambia
+python pruebas_reindexado.py      # 103 · pase nocturno: recuperación, rutas largas, clave, peso, viernes, solo lo que cambia
 python pruebas_rutas_largas.py    # 35 · los lectores con rutas de 260+ (copia local); sin BD ni NAS
 python pruebas_explorador.py      # 65 · explorador de conjuntos y demás paneles: nombres, navegación, sin congelar
 python pruebas_normalizacion.py   # 30 · que Ø, º y ª se busquen como se escriben
@@ -105,7 +105,7 @@ python pruebas_indexador.py       # 22 · «Reindexar NAS»: lee primero, quita 
 python pruebas_recientes.py       # 58 · recientes con sus filtros; revisión de diseños grandes (SolidWorks falso)
 ```
 
-Total: **718**. Reglas del banco de pruebas:
+Total: **725**. Reglas del banco de pruebas:
 
 - `pruebas_ejecutable.py` **exige la app cerrada** (instancia única, candado). Pídeselo.
 - **Todas las baterías que abren la ventana salen por `arnes_pruebas.salir()` DESDE DENTRO
@@ -185,8 +185,9 @@ Total: **718**. Reglas del banco de pruebas:
   solo corre con la sesión de `OFITEC 4` abierta. Su log es `reindexacion.log` (antes iba a
   `app.log`, porque `models.py` hace `basicConfig` al importarse).
   Del 11 al 15/12/2026 lo cortó cada día: releía las ~21.700 piezas de las bibliotecas cada
-  noche. Desde el 16/12, BIBLIOTECA_3D y ALSI_ESTANDAR **solo releen lo que cambia** (fecha,
-  tamaño o sin miniatura; `sin_cambios`). Lo saltado **tiene que entrar en `vistos`**, o el
+  noche. Desde el 16/12, BIBLIOTECA_3D y ALSI_ESTANDAR **solo releen lo que cambia**
+  (fecha, tamaño o sin miniatura; `sin_cambios`), y desde el 17/12 también PROYECTOS dentro de
+  su ventana de 7 días. En las bibliotecas, lo saltado **tiene que entrar en `vistos`**, o el
   barrido lo borra.
 - **Nada borra el índice antes de haber leído el NAS entero.** El «Reindexar NAS» de la app
   borraba primero y recorría después: el 04-05/11/2026 se canceló (o no llegó al NAS) y dejó

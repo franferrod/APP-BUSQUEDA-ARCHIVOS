@@ -794,6 +794,74 @@ def probar_solo_lo_que_cambia():
               not rd.sin_cambios((None, 1, True), "a.SLDPRT", St))
 
 
+def probar_proyectos_solo_cambios():
+    """17/12/2026: PROYECTOS (recientes) tampoco relee lo que ya está al día.
+    Del 11 al 13/12 cambió la fecha de ~19.000 archivos de proyectos antiguos
+    y el pase los releía cada noche (2 h 08 min el 16/12)."""
+    titulo("14e. PROYECTOS RECIENTES: solo se vuelve a abrir lo que cambia")
+    origen = "PRUEBA_PROY_CAMBIOS"
+    base = os.path.join(TMP, "NAS PROY CAMBIOS")
+    ahora = int(time.time()) - 3600
+
+    def poner(rel, mtime=ahora, contenido=b"x"):
+        p = os.path.join(base, rel)
+        os.makedirs(rd.ruta_larga(os.path.dirname(p)), exist_ok=True)
+        with open(rd.ruta_larga(p), "wb") as f:
+            f.write(contenido)
+        os.utime(rd.ruta_larga(p), (mtime, mtime))
+        return p
+
+    pr = r"CLI\16044 LINEA DE SANDIA\089 CINTAS\MECANICA"
+    al_dia = poner(pr + r"\16044.560.P185 Chapa.SLDPRT")
+    pdf_al_dia = poner(pr + r"\PDF\16044.560.P185 Chapa.PDF")
+    sin_mini = poner(pr + r"\16044.560.E138 Conjunto pata.SLDASM")
+    cambiada = poner(pr + r"\16044.560.P186 Otra.SLDPRT", contenido=b"mas largo")
+    nueva = poner(pr + r"\16044.560.P187 Nueva.SLDPRT")
+    vieja_falta = poner(pr + r"\16044.560.P100 Vieja.SLDPRT", mtime=VIEJO)
+    previo = {al_dia: (ahora, 1, True), pdf_al_dia: (ahora, 1, False),
+              sin_mini: (ahora, 1, False), cambiada: (ahora, 1, True)}
+    consultas = []
+
+    class CursorConPrevio(CursorFalso):
+        def execute(self, sql, params=None):
+            s = " ".join(sql.split())
+            if s.startswith("SELECT a.ruta_completa, a.ultima_modificacion"):
+                consultas.append((s, params))
+                self.bd.sentencias.append(s)
+                desde = params[1] if len(params) > 1 else None
+                self._res = [(r, m, t, mini) for r, (m, t, mini) in previo.items()
+                             if desde is None or m >= desde]
+                return
+            super().execute(sql, params)
+
+    bd = BDFalsa()
+    bd.rutas[origen] = set(previo)
+    cx = ConexionFalsa(bd)
+    faltan = []
+    del LLAMADAS[:]
+    del CAPTURA[:]
+    rd.indexar_proyectos_recientes(cx, CursorConPrevio(bd), base, origen=origen, faltan=faltan)
+    abiertos = set(LLAMADAS)
+    escritas = [s for s in bd.sentencias if s.startswith("INSERT INTO buscador.archivos")]
+    comprobar("proyectos", "lo que está al día no se abre", al_dia not in abiertos)
+    comprobar("proyectos", "ni se vuelve a escribir (ni el PDF)", len(escritas) == 3, str(len(escritas)))
+    comprobar("proyectos", "lo cambiado, lo nuevo y lo que no tiene miniatura, sí",
+              abiertos == {sin_mini, cambiada, nueva}, str(sorted(os.path.basename(a) for a in abiertos)))
+    comprobar("proyectos", "lo viejo que falta sigue yendo a la recuperación",
+              [f[2] for f in faltan] == [vieja_falta])
+    s, params = consultas[0] if consultas else ("", ())
+    umbral = int(time.time()) - rd.DIAS_RECIENTES * 86400
+    comprobar("proyectos", "la consulta solo pide lo de la ventana de 7 días",
+              "ultima_modificacion >= %s" in s and len(params) == 2 and abs(params[1] - umbral) < 120,
+              str(params))
+    linea = [m for _n, m in CAPTURA if "(recientes)" in m and "al día" in m]
+    comprobar("proyectos", "el registro dice cuántos ya estaban al día",
+              linea and "3 archivos actualizados, 2 ya estaban al día" in linea[-1],
+              linea[-1] if linea else "")
+    comprobar("proyectos", "la recuperación tiene 200 min (la tarea tiene 4 h)",
+              rd.MINUTOS_MAX_PASE == 200)
+
+
 def _datetime_en_dia(dia):
     """Un módulo datetime cuyo now() cae en el día de la semana pedido (0 = lunes)."""
     import datetime as _dt
@@ -850,6 +918,7 @@ def main():
         probar_recuperacion(cn, cu)
         probar_pase_entero()
         probar_solo_lo_que_cambia()
+        probar_proyectos_solo_cambios()
     except Exception:
         import traceback
         traceback.print_exc()

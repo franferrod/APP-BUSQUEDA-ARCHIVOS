@@ -75,7 +75,9 @@ DIAS_RECIENTES = 7
 # 2026-09-18: la tarea programada MATA el pase a las 2 horas (ExecutionTimeLimit
 # PT2H). La recuperación trabaja solo mientras el pase lleve menos de esto, y lo
 # que no quepa lo recoge la noche siguiente.
-MINUTOS_MAX_PASE = 100
+# 17/12/2026: la tarea tiene ya 4 h (PT4H desde el 16/12): 200 min deja 40 de
+# margen para lo que va detrás de la recuperación.
+MINUTOS_MAX_PASE = 200
 
 EXT_SOLIDWORKS = ('.sldprt', '.sldasm', '.slddrw')
 
@@ -448,20 +450,30 @@ def upsert_archivo(cursor, file, origen, metadata, full_path, stats, sw_props,
     return True
 
 
-def estado_previo(conn, cursor, origen):
+def estado_previo(conn, cursor, origen, desde=None):
     """{ruta: (mtime, tamaño, tiene_miniatura)} de lo que ya hay en el índice.
 
     16/12/2026: el pase volvía a abrir CADA noche las ~15.500 piezas de
     BIBLIOTECA_3D y ALSI_ESTANDAR, cambiasen o no (en 7 días cambian ~1.800),
     y llegó a pasar de las 2 h que le da la tarea (cortado del 11 al 15/12).
     Con esto solo se vuelve a leer lo que ha cambiado. Si la consulta falla,
-    se devuelve {} y el pase hace lo de siempre: leerlo todo."""
+    se devuelve {} y el pase hace lo de siempre: leerlo todo.
+
+    17/12/2026: `desde` (segundos) limita la consulta a lo que en el índice
+    tiene esa fecha o posterior. Es lo que necesita PROYECTOS: solo mira lo
+    modificado en los últimos 7 días, y si la fecha del índice es anterior
+    a esa, el archivo ha cambiado y hay que releerlo de todas formas."""
     try:
-        cursor.execute('''
+        sql = '''
             SELECT a.ruta_completa, a.ultima_modificacion, a.tamano_bytes,
                    EXISTS (SELECT 1 FROM buscador.miniaturas m
                            WHERE m.ruta_completa = a.ruta_completa)
-            FROM buscador.archivos a WHERE a.origen = %s''', (origen,))
+            FROM buscador.archivos a WHERE a.origen = %s'''
+        params = (origen,)
+        if desde is not None:
+            sql += " AND a.ultima_modificacion >= %s"
+            params = (origen, int(desde))
+        cursor.execute(sql, params)
         return {r[0]: (r[1], r[2], bool(r[3])) for r in cursor.fetchall()}
     except Exception as ex:
         logger.warning(f"  {origen}: no se pudo leer el estado previo ({ex}) — se relee todo.")
@@ -597,6 +609,12 @@ def indexar_proyectos_recientes(conn, cursor, ruta_base, dias=DIAS_RECIENTES,
     umbral_ts = int((datetime.datetime.now() - datetime.timedelta(days=dias)).timestamp())
     count = 0
     ilegibles = []
+    # 17/12/2026: del 11 al 13/12 algo cambió la fecha de ~19.000 archivos de
+    # proyectos antiguos y el pase los releyó TODAS las noches de esa semana
+    # (2 h 08 min el 16/12). Lo que ya está en el índice con la misma fecha y
+    # tamaño (y su miniatura, si es de SolidWorks) no se vuelve a abrir.
+    previos = estado_previo(conn, cursor, origen, desde=umbral_ts)
+    sin_cambio = 0
     en_bd = set()
     if faltan is not None:
         cursor.execute("SELECT ruta_completa FROM buscador.archivos WHERE origen = %s", (origen,))
@@ -609,6 +627,9 @@ def indexar_proyectos_recientes(conn, cursor, ruta_base, dias=DIAS_RECIENTES,
             if int(stats.st_mtime) < umbral_ts:
                 if faltan is not None and full_path not in en_bd:
                     faltan.append((root, file, full_path, stats))
+                continue
+            if sin_cambios(previos.get(full_path), file, stats):
+                sin_cambio += 1
                 continue
 
             metadata = extraer_metadata_proyecto(root, ruta_base)
@@ -628,7 +649,8 @@ def indexar_proyectos_recientes(conn, cursor, ruta_base, dias=DIAS_RECIENTES,
 
     conn.commit()
     _avisar_ilegibles(origen, ilegibles)
-    logger.info(f"  {origen} (recientes): {count} archivos actualizados.")
+    logger.info(f"  {origen} (recientes): {count} archivos actualizados, "
+                f"{sin_cambio} ya estaban al día.")
     return count
 
 
