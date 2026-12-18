@@ -357,6 +357,37 @@ cadena vacía y descuadraba el recuento en uno.
   pendiente de medir cuánto cuesta (necesita SolidWorks en marcha, fuera de horario).
 - ✅ **La limpieza satélite** va ahora después de la recuperación y se aplaza si queda algo.
 
+### 6.5 18/12 — por qué faltan pesos (medido leyendo los 134.759 archivos sin peso)
+
+**Causa:** en este equipo SolidWorks tiene desactivado «Actualizar las propiedades de masa al
+guardar el documento» (Opciones de sistema › Rendimiento). El archivo se guarda sin peso o con uno
+antiguo, y Document Manager solo lee lo guardado. No se ha mirado en los demás equipos.
+
+| Motivo | Archivos |
+|---|---|
+| Sin peso guardado en el archivo | 81.820 |
+| El lector no puede leer sus configuraciones | 22.217 |
+| Densidad del agua (sin material asignado) | 19.594 |
+| Con peso creíble | 7.410 |
+| Ruta larga, sin peso | 2.293 |
+| Solo otra configuración lo tiene | 904 |
+| No creíble | 521 |
+
+- **Hecho:** 5.939 pesos guardados (de 122.505 a 128.444 archivos con peso). Contraste con el
+  extractor de producción: 60 de 60. Ids en `BACKUPS\relleno_pesos_20261218_ids.csv`.
+- **Descartados 1.471** por ser copias de plantilla: el mismo peso, volumen y área en 10 o más
+  nombres distintos (1.320), medidas distintas con el mismo peso (141) o densidad que no cuadra
+  con el material escrito (10).
+- Muchos eran de la carpeta sin año: `poblar_masa.py` filtra `anio >= 2020` y se los saltaba.
+- **PENDIENTE, propuesto y sin decidir:** el índice ya tenía 15.538 piezas con el peso de la
+  plantilla (0,008516 kg; 9e-06 m³). Son falsos. Falta quitarlos y que `fisicas_creibles` los
+  rechace; si no, el pase puede volver a meterlos. Hay más pesos repetidos (12,39552 kg en perfiles
+  de 26 largos distintos) que hay que mirar uno a uno.
+- No sirve calcular el peso con volumen × material escrito: el volumen guardado también es viejo.
+
+**Las ~19.000 fechas cambiadas del 11 al 13/12** fueron la migración del NAS lanzada desde este
+mismo equipo (proyecto aparte, «MIGRACIÓN NAS 4»), no un fallo del NAS ni del pase.
+
 ---
 
 ## 7. Bugs conocidos y riesgos

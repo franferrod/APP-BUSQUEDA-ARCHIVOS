@@ -151,6 +151,10 @@ Total: **725**. Reglas del banco de pruebas:
   `PROPIEDADES_SW`; `pruebas_propiedades.py` lo vigila.
 - **Document Manager no sabe leer el material ASIGNADO** (su API no tiene método; revisado el
   23/10 en la DLL 27.5). Solo evalúa la propiedad vinculada `"SW-Material@..."`.
+- **El peso guardado en un archivo puede ser el de la plantilla.** SolidWorks no lo recalcula al
+  guardar si la opción está apagada (Rendimiento › «Actualizar las propiedades de masa...»). Antes
+  de rellenar pesos en bloque, descarta los que se repiten idénticos en muchas piezas distintas
+  (0,008516 kg en 15.538). Ver `ESTADO.md` §6.5.
 - **`IN (subquery)` vs `EXISTS`**: el mismo filtro pasó de 20 s a 0,07 s.
 - **Filtros opcionales: acopla el SQL, no uses `(%s IS NULL OR col = %s)`.** Con el `OR` el
   planificador descarta el índice; una consulta pasó de 7 s a más de dos minutos.
