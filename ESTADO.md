@@ -379,10 +379,13 @@ antiguo, y Document Manager solo lee lo guardado. No se ha mirado en los demás 
   nombres distintos (1.320), medidas distintas con el mismo peso (141) o densidad que no cuadra
   con el material escrito (10).
 - Muchos eran de la carpeta sin año: `poblar_masa.py` filtra `anio >= 2020` y se los saltaba.
-- **PENDIENTE, propuesto y sin decidir:** el índice ya tenía 15.538 piezas con el peso de la
-  plantilla (0,008516 kg; 9e-06 m³). Son falsos. Falta quitarlos y que `fisicas_creibles` los
-  rechace; si no, el pase puede volver a meterlos. Hay más pesos repetidos (12,39552 kg en perfiles
-  de 26 largos distintos) que hay que mirar uno a uno.
+- **21/12, hecho:** quitados del índice los 15.490 pesos de plantilla que quedaban (0,008516 kg ·
+  9e-06 m³ · 0,004662 m²; de 128.523 archivos con peso a 113.033). Copia para deshacer en
+  `BACKUPS\pesos_plantilla_quitados_20261221.csv`. `fisicas_creibles` los rechaza
+  (`HUELLAS_PLANTILLA`), así que ni el pase ni los rellenos los vuelven a meter, y un peso bueno
+  no se pisa (el upsert es COALESCE). 17 comprobaciones en `pruebas_propiedades.py`.
+- **Sigue pendiente:** hay más pesos repetidos (12,39552 kg en perfiles de 26 largos distintos,
+  0,983549 kg en ~590 nombres...) que hay que mirar uno a uno antes de quitarlos.
 - No sirve calcular el peso con volumen × material escrito: el volumen guardado también es viejo.
 
 **Las ~19.000 fechas cambiadas del 11 al 13/12** fueron la migración del NAS lanzada desde este

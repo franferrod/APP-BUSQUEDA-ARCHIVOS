@@ -249,6 +249,31 @@ DENSIDAD_MIN, DENSIDAD_MAX = 300.0, 22000.0    # kg/m3 (corcho ... wolframio)
 DENSIDAD_SIN_MATERIAL = (995.0, 1100.0)
 MASA_MAX_KG = 50000.0    # nada de lo que se fabrica aquí pesa 50 toneladas
 
+# 21/12/2026 - El peso GUARDADO de la plantilla. Con «Actualizar las propiedades
+# de masa al guardar el documento» apagado, SolidWorks guarda el peso que traía
+# la plantilla o la pieza copiada. Medido el 18/12: 15.538 piezas distintas
+# (tubos, laterales, bandejas de acero...) con exactamente 0,008516 kg,
+# 9e-06 m³ y 0,004662 m²; densidad 946, que parece la de un plástico y por eso
+# pasaba el filtro. Es un dato falso: mejor el hueco. Se compara con tolerancia
+# de medio dígito, porque el extractor da 6 cifras.
+HUELLAS_PLANTILLA = (
+    (0.008516, 9e-06, 0.004662),
+)
+
+
+def es_peso_de_plantilla(masa_kg, volumen_m3, area_m2):
+    """True si (masa, volumen, área) es una de las huellas de plantilla."""
+    try:
+        m, v = float(masa_kg), float(volumen_m3)
+        a = float(area_m2) if area_m2 else None
+    except (TypeError, ValueError):
+        return False
+    for hm, hv, ha in HUELLAS_PLANTILLA:
+        if (abs(m - hm) < 5e-7 and abs(v - hv) < 5e-10
+                and (a is None or abs(a - ha) < 5e-7)):
+            return True
+    return False
+
 
 def fisicas_creibles(masa_kg, volumen_m3, area_m2):
     """Devuelve (masa, volumen, area) o (None, None, None) si no son creíbles.
@@ -269,6 +294,8 @@ def fisicas_creibles(masa_kg, volumen_m3, area_m2):
     if DENSIDAD_SIN_MATERIAL[0] <= dens <= DENSIDAD_SIN_MATERIAL[1]:
         return (None, None, None)
     if m > MASA_MAX_KG:
+        return (None, None, None)
+    if es_peso_de_plantilla(m, v, a):
         return (None, None, None)
     if a is not None and a <= 0:
         a = None

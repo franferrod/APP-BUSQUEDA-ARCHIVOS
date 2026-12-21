@@ -257,6 +257,85 @@ def probar_pieza_real():
 
 
 # ---------------------------------------------------------------------------
+PLANTILLA = {'__MASA_KG__': '0.008516', '__VOLUMEN_M3__': '9e-06', '__AREA_M2__': '0.004662'}
+BUENO = {'__MASA_KG__': '0.338128', '__VOLUMEN_M3__': '4.3e-05', '__AREA_M2__': '0.024127'}
+
+
+def probar_peso_plantilla():
+    titulo("8. EL PESO DE LA PLANTILLA (0,008516 kg) NO ES UN PESO")
+    import poblar_propiedades as pp
+    fc = models.fisicas_creibles
+    comprobar("plantilla", "la huella exacta se descarta", fc('0.008516', '9e-06', '0.004662') == (None,) * 3)
+    comprobar("plantilla", "también como números", fc(0.008516, 9e-06, 0.004662) == (None,) * 3)
+    comprobar("plantilla", "también sin área", fc(0.008516, 9e-06, None) == (None,) * 3)
+    comprobar("plantilla", "con más decimales del mismo dato, también",
+              fc(0.0085161, 9.0001e-06, 0.0046622) == (None,) * 3)
+    for m, v, a, que in ((0.008542, 9e-06, 0.004316, "otra masa"),
+                         (0.008516, 1e-06, 0.004662, "otro volumen"),
+                         (0.008516, 9e-06, 0.008604, "otra área"),
+                         (0.338128, 4.3e-05, 0.024127, "una pieza de verdad")):
+        comprobar("plantilla", "%s sí pasa" % que, fc(m, v, a) == (m, v, a), str(fc(m, v, a)))
+    comprobar("plantilla", "basura no rompe nada",
+              not models.es_peso_de_plantilla('x', None, None) and fc('x', '9e-06', 1) == (None,) * 3)
+    comprobar("plantilla", "el pase la descarta", rd.fisicas_de_props(PLANTILLA) == (None,) * 3)
+    comprobar("plantilla", "el relleno de propiedades la descarta", pp.fisicas(PLANTILLA) == (None,) * 3)
+    comprobar("plantilla", "poblar_masa usa el mismo filtro",
+              "fisicas_creibles" in open(os.path.join(RAIZ, "poblar_masa.py"), encoding="utf-8").read())
+
+
+def probar_peso_plantilla_en_la_base(cn, cu, tmp):
+    titulo("9. EL PESO DE LA PLANTILLA, CON LA BASE (origen sintético)")
+    base = os.path.join(tmp, "PESOS")
+    rutas = {}
+    for nombre in ("nueva", "buena", "pisada"):
+        r = os.path.join(base, "CLI", "26997 PESOS", "001 A", "MECANICA", "26997.%s.SLDPRT" % nombre)
+        os.makedirs(os.path.dirname(r), exist_ok=True)
+        with open(r, "wb") as f:
+            f.write(b"x")
+        rutas[nombre] = r
+    md = lambda r: rd.extraer_metadata_proyecto(os.path.dirname(r), base)
+    up = lambda r, props: rd.upsert_archivo(cu, os.path.basename(r), ORIGEN, md(r), r, os.stat(r), dict(props))
+    up(rutas["nueva"], PLANTILLA)
+    up(rutas["buena"], BUENO)
+    up(rutas["pisada"], BUENO)
+    cn.commit()
+    up(rutas["pisada"], PLANTILLA)      # se vuelve a guardar sin recalcular: trae la plantilla
+    cn.commit()
+
+    def peso(n):
+        cu.execute("SELECT sw_masa_kg, sw_volumen_m3, sw_area_m2 FROM buscador.archivos "
+                   "WHERE ruta_completa = %s", (rutas[n],))
+        return cu.fetchone()
+
+    comprobar("plantilla", "una pieza nueva con la plantilla queda SIN peso", peso("nueva") == (None,) * 3,
+              str(peso("nueva")))
+    comprobar("plantilla", "una pieza de verdad guarda su peso", peso("buena") == (0.338128, 4.3e-05, 0.024127),
+              str(peso("buena")))
+    comprobar("plantilla", "la plantilla no pisa un peso bueno que ya estaba",
+              peso("pisada") == (0.338128, 4.3e-05, 0.024127), str(peso("pisada")))
+
+
+def probar_peso_plantilla_real():
+    titulo("10. UNA PIEZA REAL CON LA PLANTILLA, LEÍDA DEL NAS (solo lectura)")
+    cn = psycopg2.connect(**PG_CONFIG)
+    cn.set_session(readonly=True)
+    cu = cn.cursor()
+    cu.execute("""SELECT ruta_completa FROM buscador.archivos
+                  WHERE nombre_archivo ILIKE '26119.P004 Lateral izquierdo cinta port%%.SLDPRT'
+                  LIMIT 1""")
+    r = cu.fetchone()
+    cn.close()
+    if not r or not os.path.exists(r[0]):
+        comprobar("real", "26119.P004 está en el índice y se puede leer", False)
+        return
+    p = rd.extraer_sw_props(r[0], preview=False, masa=True)
+    comprobar("real", "26119.P004 trae guardado el peso de la plantilla",
+              models.es_peso_de_plantilla(p.get('__MASA_KG__'), p.get('__VOLUMEN_M3__'), p.get('__AREA_M2__')),
+              "%s · %s · %s" % (p.get('__MASA_KG__'), p.get('__VOLUMEN_M3__'), p.get('__AREA_M2__')))
+    comprobar("real", "y el pase no se lo pone", rd.fisicas_de_props(p) == (None,) * 3)
+
+
+# ---------------------------------------------------------------------------
 def limpiar(cn, cu, rutas_tmp):
     cn.rollback()
     cu.execute("SELECT ruta_completa FROM buscador.archivos WHERE origen = %s", (ORIGEN,))
@@ -293,6 +372,7 @@ def main():
     print("PRUEBAS DE PROPIEDADES: 'Material' es 'MATERIAL'")
     probar_traduccion()
     probar_tres_sitios()
+    probar_peso_plantilla()
     tmp = os.path.realpath(tempfile.mkdtemp(prefix="alsi_props_"))
     try:
         cn = psycopg2.connect(**PG_CONFIG)
@@ -305,6 +385,8 @@ def main():
         probar_en_la_base(cn, cu, tmp)
         probar_relleno(cn, cu, tmp)
         probar_pieza_real()
+        probar_peso_plantilla_en_la_base(cn, cu, tmp)
+        probar_peso_plantilla_real()
     except Exception:
         import traceback
         traceback.print_exc()

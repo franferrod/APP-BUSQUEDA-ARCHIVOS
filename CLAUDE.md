@@ -100,12 +100,12 @@ python pruebas_reindexado.py      # 103 · pase nocturno: recuperación, rutas l
 python pruebas_rutas_largas.py    # 35 · los lectores con rutas de 260+ (copia local); sin BD ni NAS
 python pruebas_explorador.py      # 65 · explorador de conjuntos y demás paneles: nombres, navegación, sin congelar
 python pruebas_normalizacion.py   # 30 · que Ø, º y ª se busquen como se escriben
-python pruebas_propiedades.py     # 51 · 'Material' es 'MATERIAL'; el relleno solo rellena huecos
+python pruebas_propiedades.py     # 68 · 'Material' es 'MATERIAL'; el relleno solo rellena huecos; el peso de la plantilla no entra
 python pruebas_indexador.py       # 22 · «Reindexar NAS»: lee primero, quita solo lo que no está
 python pruebas_recientes.py       # 58 · recientes con sus filtros; revisión de diseños grandes (SolidWorks falso)
 ```
 
-Total: **725**. Reglas del banco de pruebas:
+Total: **742**. Reglas del banco de pruebas:
 
 - `pruebas_ejecutable.py` **exige la app cerrada** (instancia única, candado). Pídeselo.
 - **Todas las baterías que abren la ventana salen por `arnes_pruebas.salir()` DESDE DENTRO
@@ -153,8 +153,9 @@ Total: **725**. Reglas del banco de pruebas:
   23/10 en la DLL 27.5). Solo evalúa la propiedad vinculada `"SW-Material@..."`.
 - **El peso guardado en un archivo puede ser el de la plantilla.** SolidWorks no lo recalcula al
   guardar si la opción está apagada (Rendimiento › «Actualizar las propiedades de masa...»). Antes
-  de rellenar pesos en bloque, descarta los que se repiten idénticos en muchas piezas distintas
-  (0,008516 kg en 15.538). Ver `ESTADO.md` §6.5.
+  de rellenar pesos en bloque, descarta los que se repiten idénticos en muchas piezas distintas.
+  La de 0,008516 kg (15.538 piezas) la rechaza `fisicas_creibles` desde el 21/12; si aparece otra
+  huella igual de clara, se añade a `HUELLAS_PLANTILLA`. Ver `ESTADO.md` §6.5.
 - **`IN (subquery)` vs `EXISTS`**: el mismo filtro pasó de 20 s a 0,07 s.
 - **Filtros opcionales: acopla el SQL, no uses `(%s IS NULL OR col = %s)`.** Con el `OR` el
   planificador descarta el índice; una consulta pasó de 7 s a más de dos minutos.

@@ -1,5 +1,12 @@
 # Changelog - Buscador de Piezas ALSI
 
+## [Índice y pase nocturno] - 2026-12-21 (no cambia la app)
+
+- **Fuera los pesos de 9 gramos.** 15.490 piezas (tubos, laterales, bandejas de acero...) salían con 0,008516 kg, que es el peso que trae guardado la plantilla cuando SolidWorks no recalcula la masa al guardar. Ahora salen sin peso: mejor el hueco que un dato falso. El pase nocturno y los rellenos ya no los vuelven a meter, y si una pieza tenía un peso bueno, no se lo cambian por el de la plantilla.
+- **5.939 piezas y conjuntos ganan su peso** (18/12), sobre todo máquinas estándar de la carpeta sin año. Se han dejado fuera 1.471 cuyo peso estaba copiado de otra pieza.
+- **Por qué faltan tantos pesos:** en SolidWorks, Opciones de sistema › Rendimiento › «Actualizar las propiedades de masa al guardar el documento» está apagada (comprobado en un equipo). Sin ella, el archivo se guarda sin peso o con el de la plantilla, y el buscador solo puede leer lo guardado.
+- **17 comprobaciones nuevas** en `pruebas_propiedades.py` (68), una de ellas con una pieza real del NAS.
+
 ## [Pase nocturno] - 2026-12-17 (no cambia la app; activo desde esta noche)
 
 - **PROYECTOS tampoco relee lo que ya está al día.** Del 11 al 13/12 algo cambió la fecha de unos 19.000 archivos de proyectos antiguos (de 2010 a 2024, también PDF y DWG, muchos de madrugada), y el pase los releía todos cada noche: 2 h 08 min el 16/12. Ahora, de lo modificado en los últimos 7 días, solo abre lo que no está en el índice con la misma fecha y tamaño, o le falta la miniatura. Medido el 17/12: de 19.128 archivos en la ventana, se saltan unos 18.500.
