@@ -101,11 +101,12 @@ python pruebas_rutas_largas.py    # 35 · los lectores con rutas de 260+ (copia 
 python pruebas_explorador.py      # 65 · explorador de conjuntos y demás paneles: nombres, navegación, sin congelar
 python pruebas_normalizacion.py   # 30 · que Ø, º y ª se busquen como se escriben
 python pruebas_propiedades.py     # 68 · 'Material' es 'MATERIAL'; el relleno solo rellena huecos; el peso de la plantilla no entra
+python pruebas_pesos.py           # 46 · recálculo de pesos con SolidWorks; que el pase no los deshaga
 python pruebas_indexador.py       # 22 · «Reindexar NAS»: lee primero, quita solo lo que no está
 python pruebas_recientes.py       # 58 · recientes con sus filtros; revisión de diseños grandes (SolidWorks falso)
 ```
 
-Total: **742**. Reglas del banco de pruebas:
+Total: **788**. Reglas del banco de pruebas:
 
 - `pruebas_ejecutable.py` **exige la app cerrada** (instancia única, candado). Pídeselo.
 - **Todas las baterías que abren la ventana salen por `arnes_pruebas.salir()` DESDE DENTRO

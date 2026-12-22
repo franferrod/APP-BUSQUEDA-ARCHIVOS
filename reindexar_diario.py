@@ -416,9 +416,24 @@ def upsert_archivo(cursor, file, origen, metadata, full_path, stats, sw_props,
             sw_cangilon=EXCLUDED.sw_cangilon, sw_runer=EXCLUDED.sw_runer,
             -- V2.0.8: COALESCE para no borrar la masa ya calculada cuando
             -- el reindexado nocturno pasa sin extraer propiedades físicas
-            sw_masa_kg=COALESCE(EXCLUDED.sw_masa_kg, buscador.archivos.sw_masa_kg),
-            sw_volumen_m3=COALESCE(EXCLUDED.sw_volumen_m3, buscador.archivos.sw_volumen_m3),
-            sw_area_m2=COALESCE(EXCLUDED.sw_area_m2, buscador.archivos.sw_area_m2),
+            -- 22/12/2026: si el archivo NO ha cambiado, el peso que ya hay se queda.
+            -- Puede ser el calculado con SolidWorks (recalcular_pesos.py) y el que
+            -- lleva guardado el archivo, el viejo de la plantilla
+            sw_masa_kg=CASE WHEN buscador.archivos.sw_masa_kg IS NOT NULL
+                AND buscador.archivos.ultima_modificacion = EXCLUDED.ultima_modificacion
+                AND buscador.archivos.tamano_bytes = EXCLUDED.tamano_bytes
+                THEN buscador.archivos.sw_masa_kg
+                ELSE COALESCE(EXCLUDED.sw_masa_kg, buscador.archivos.sw_masa_kg) END,
+            sw_volumen_m3=CASE WHEN buscador.archivos.sw_masa_kg IS NOT NULL
+                AND buscador.archivos.ultima_modificacion = EXCLUDED.ultima_modificacion
+                AND buscador.archivos.tamano_bytes = EXCLUDED.tamano_bytes
+                THEN buscador.archivos.sw_volumen_m3
+                ELSE COALESCE(EXCLUDED.sw_volumen_m3, buscador.archivos.sw_volumen_m3) END,
+            sw_area_m2=CASE WHEN buscador.archivos.sw_masa_kg IS NOT NULL
+                AND buscador.archivos.ultima_modificacion = EXCLUDED.ultima_modificacion
+                AND buscador.archivos.tamano_bytes = EXCLUDED.tamano_bytes
+                THEN buscador.archivos.sw_area_m2
+                ELSE COALESCE(EXCLUDED.sw_area_m2, buscador.archivos.sw_area_m2) END,
             indexado_en=NOW()
     '''
     cursor.execute(insertar + si_ya_esta, (

@@ -76,9 +76,11 @@ UPDATE_SQL = """UPDATE buscador.archivos SET
     sw_fresa=%s, sw_soldadura=%s, sw_pintura=%s, sw_montaje=%s, sw_tipo_cierre=%s,
     sw_filo_guiado=%s, sw_onda=%s, sw_cangilon=%s, sw_runer=%s,
     -- V2.0.8: COALESCE para no borrar un valor bueno si una pasada no lo trae
-    sw_masa_kg=COALESCE(%s, sw_masa_kg),
-    sw_volumen_m3=COALESCE(%s, sw_volumen_m3),
-    sw_area_m2=COALESCE(%s, sw_area_m2)
+    -- 22/12/2026: el relleno solo rellena huecos. El peso que ya hay puede ser
+    -- el calculado con SolidWorks, y el guardado en el archivo, uno viejo
+    sw_masa_kg=COALESCE(sw_masa_kg, %s),
+    sw_volumen_m3=COALESCE(sw_volumen_m3, %s),
+    sw_area_m2=COALESCE(sw_area_m2, %s)
     WHERE id=%s"""
 
 
